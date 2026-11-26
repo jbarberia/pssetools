@@ -139,7 +139,7 @@ if __name__ == "__main__":
     program = CustomACCCProgram()
     program._run(
         cases=args.cases,
-        mon_file=args.mon_file,        
+        con_file=args.con_file,        
         output_dir=args.output_dir,
         temp_dir=args.temp_dir,
     )

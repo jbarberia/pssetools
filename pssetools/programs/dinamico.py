@@ -100,9 +100,15 @@ class DynamicSimulationProgram(BaseProgram):
 
         output_dir = os.path.join(output_dir, basename)
         if overwrite and os.path.isdir(output_dir):
-            shutil.rmtree(output_dir)
-
-        os.makedirs(output_dir)
+            for item in os.listdir(output_dir):
+                item_path = os.path.join(output_dir, item)
+                if os.path.isfile(item_path) or os.path.islink(item_path):
+                    os.unlink(item_path)
+                elif os.path.isdir(item_path):
+                    shutil.rmtree(item_path)
+        
+        if not os.path.isdir(output_dir):
+            os.makedirs(output_dir)
         out_file = os.path.join(output_dir, basename + ".outx")
 
         # Redirigir progreso a archivo .pdv temporal/permanente
