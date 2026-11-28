@@ -63,14 +63,16 @@ class CustomACCCProgram(BaseProgram):
                 
                 funcion_ctg()
                 ierr = psspy.runlastsolution()
-                if ierr == 1:
+                if ierr >= 1:
                     self._disconnect_island()
                     ierr = psspy.runlastsolution()                
                 if ierr != 0: 
                     continue
-                
+
+                assert psspy.solved() == 0
                 name = os.path.splitext(os.path.basename(case))[0]
-                ofile = os.path.join(output_dir, name, "{}_{}.sav".format(name, nombre_ctg))
+                desc = funcion_ctg.__doc__ if funcion_ctg.__doc__ else nombre_ctg
+                ofile = os.path.join(output_dir, name, "{}_{}.sav".format(name, desc))
                 
                 folder_path = os.path.dirname(ofile)
                 if not os.path.exists(folder_path):

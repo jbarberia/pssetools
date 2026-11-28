@@ -36,7 +36,7 @@ class PSSEAutomationApp(object):
         # --- Interfaz gr�fica ---
         self.root = root
         self.root.title("PSSE Automation")
-        self.root.geometry("950x640")
+        self.root.geometry("950x740")
         self.root.attributes("-topmost", True)
 
         self._build_menu_bar()

@@ -4,8 +4,6 @@ Simulación Dinámica
 -------------------
 Ejecuta simulaciones dinámicas secuencialmente.
 
-
-
 """
 
 import os
@@ -14,6 +12,7 @@ import sys
 import re
 import time
 from pssetools.programs import BaseProgram
+from pssetools.utils.outx import convert_outx_to_csv
 
 class DynamicSimulationProgram(BaseProgram):
     order = 43
@@ -62,13 +61,19 @@ class DynamicSimulationProgram(BaseProgram):
                 "type": "bool",
                 "default": True,
             },
+            {
+                "name": "convert_outx",
+                "label": "Convertir .outx a .csv:",
+                "type": "bool",
+                "default": False,
+            },
         ]
 
     def run(self, parsed_params):
         self.main(**parsed_params)
 
 
-    def main(self, cases, snapshot, dlls, convload, scripts, debug=False, overwrite=True, output_dir=".", temp_dir="."):
+    def main(self, cases, snapshot, dlls, convload, scripts, debug=False, overwrite=True, output_dir=".", temp_dir=".", convert_outx=False):
         if not cases or not snapshot:
             print("ERROR: Debe proveer al menos un caso (.sav) y un snapshot (.snp).")
             return
@@ -83,13 +88,16 @@ class DynamicSimulationProgram(BaseProgram):
             
             for script in scripts:
                 try:                
-                    self._run_single_simulation(psspy, sav_file, snapshot, dlls, convload, script, output_dir, debug, overwrite)
+                    self._run_single_simulation(
+                        psspy, sav_file, snapshot, dlls, convload, script,
+                        output_dir, debug, overwrite, convert_outx
+                    )
                 except Exception as e:
                     print("Error durante la simulación de {}: {}".format(os.path.basename(sav_file), e))
 
                 
 
-    def _run_single_simulation(self, psspy, sav, snp, dlls, convload, script, output_dir, debug, overwrite):
+    def _run_single_simulation(self, psspy, sav, snp, dlls, convload, script, output_dir, debug, overwrite, convert_outx=False):
         """Lógica central de simulación dinámica para un único caso."""
 
         t0 = time.time()
@@ -180,7 +188,10 @@ class DynamicSimulationProgram(BaseProgram):
 
         # Liberar salida y procesar condiciones sospechosas
         psspy.t_progress_output(6)
-        
+
+        if convert_outx:
+            csv_file = convert_outx_to_csv(out_file)
+            sys.stdout.write("CSV generado: {}\n".format(csv_file))
 
     @staticmethod
     def _get_initial_conditions_suspect(filename):
@@ -261,6 +272,13 @@ if __name__ == "__main__":
     )
 
     parser.add_argument(
+        "--convert-outx",
+        action="store_true",
+        default=False,
+        help="Convierte cada archivo .outx a .csv y conserva ambos."
+    )
+
+    parser.add_argument(
         "-o", "--output-dir",
         dest="output_dir",
         default=".",
@@ -287,4 +305,5 @@ if __name__ == "__main__":
         overwrite=args.overwrite,
         output_dir=args.output_dir,
         temp_dir=args.temp_dir,
+        convert_outx=args.convert_outx,
     )

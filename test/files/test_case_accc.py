@@ -26,11 +26,11 @@ def base():
 
 @automatismo(automatismos)
 def BRANCH_RAMA_B():
-    "F/S RAMA-B"
+    "FS RAMA-B"
     psspy.branch_chng_3(1,3,'1', intgar1=0)
 
 @automatismo(automatismos)
 def BRANCH_RAMA_A():
-    "F/S RAMA-A"
+    "FS RAMA-A"
     psspy.branch_chng_3(1,2,'1', intgar1=0)
 

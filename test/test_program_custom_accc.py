@@ -48,8 +48,8 @@ def test_custom_accc_and_extractor_flow():
 
         # 4. Validar que se generaron los .sav esperados segun test_case_accc.py
         case_subfolder = os.path.join(output_dir, "test_case")
-        sav_base = os.path.join(case_subfolder, "test_case_base.sav")
-        sav_branch = os.path.join(case_subfolder, "test_case_BRANCH_RAMA_B.sav")
+        sav_base = os.path.join(case_subfolder, "test_case_CASO-BASE.sav")
+        sav_branch = os.path.join(case_subfolder, "test_case_FS RAMA-B.sav")
 
         assert os.path.exists(sav_base), "No se genero el caso base: {}".format(sav_base)
         assert os.path.exists(sav_branch), "No se genero el caso de contingencia: {}".format(sav_branch)
