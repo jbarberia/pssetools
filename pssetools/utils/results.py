@@ -157,7 +157,8 @@ def get_3w_transformer_data(ibus, jbus, kbus, ckt, variables=["MW", "MVAR", "MVA
 def get_load_data(bus_id, load_id, variables=["PL", "QL"]):
     """Extrae datos de una carga."""
     results = {}
-    ierr, mva = psspy.loddt2(bus_id, load_id, "ACT", "TOTAL")
+    ierr, mva = psspy.loddt2(bus_id, load_id, "TOTAL", "ACT")
+
     if ierr == 0:
         results["PL"] = mva.real
         results["QL"] = mva.imag
