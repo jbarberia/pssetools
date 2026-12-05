@@ -23,21 +23,29 @@ def ajusta_pdf(pdf_path):
                 page.apply_redactions()
     # Recorta todos los bordes sobrantes
     for page_number, page in enumerate(doc, start=1):
-        content_rect = page.rect
-        x0, y0, x1, y1 = page.cropbox
-        paths = page.get_drawings()   
+        original_cropbox = page.cropbox
         x0 = None
         y0 = None
         x1 = None
         y1 = None
-        for path in paths:
-            u0, v0, u1, v1 = path["rect"]
-            x0 = min(x0, u0) if x0 else u0
-            y0 = min(y0, v0) if y0 else v0
-            x1 = max(x1, u1) if x1 else u1
-            y1 = max(y1, v1) if y1 else v1
+        # Usa los límites de los elementos realmente pintados (texto, trazos,
+        # imágenes y rellenos), no solo los rectángulos devueltos por get_drawings.
+        for kind, bbox in page.get_bboxlog():
+            if not kind.startswith(("fill-", "stroke-")):
+                continue
+            u0, v0, u1, v1 = bbox
+            x0 = min(x0, u0) if x0 is not None else u0
+            y0 = min(y0, v0) if y0 is not None else v0
+            x1 = max(x1, u1) if x1 is not None else u1
+            y1 = max(y1, v1) if y1 is not None else v1
 
-        if x0 is not None and y0 is not None:
+        if x0 is not None and y0 is not None and x1 is not None and y1 is not None:
+            # Conserva un margen pequeño alrededor del contenido.
+            margin = 5
+            x0 = max(original_cropbox.x0, x0 - margin)
+            y0 = max(original_cropbox.y0, y0 - margin)
+            x1 = min(original_cropbox.x1, x1 + margin)
+            y1 = min(original_cropbox.y1, y1 + margin)
             page.set_cropbox(fitz.Rect(x0, y0, x1, y1))
 
     # Guardar temporalmente

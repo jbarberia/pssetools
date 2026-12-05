@@ -69,7 +69,7 @@ class SLDPrinter(BaseProgram):
             sav_base, _ = os.path.splitext(os.path.basename(case))
 
             psspy.refreshdiagfile()
-            psspy.printdiagfile(r"""Microsoft Print to PDF""",1,2)
+            psspy.printdiagfile(r"""Microsoft Print to PDF""", 1, 1)
 
             while self.is_file_in_use(print_output):
                 time.sleep(0.1)
