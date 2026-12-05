@@ -103,8 +103,9 @@ class DynamicSimulationProgram(BaseProgram):
         t0 = time.time()
         
         sav_basename, _ = os.path.splitext(os.path.basename(sav))
+        snp_basename, _ = os.path.splitext(os.path.basename(snp))
         py_basename, _ = os.path.splitext(os.path.basename(script))
-        basename = "{}_{}".format(sav_basename, py_basename)
+        basename = "{}_{}_{}".format(sav_basename, snp_basename, py_basename)
 
         output_dir = os.path.join(output_dir, basename)
         if overwrite and os.path.isdir(output_dir):

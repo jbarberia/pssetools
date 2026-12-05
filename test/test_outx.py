@@ -108,9 +108,9 @@ def test_dynamic_simulation_option_keeps_outx_and_writes_csv(tmpdir):
         True,
     )
 
-    output_dir = os.path.join(str(tmpdir), "case_events")
-    outx_path = os.path.join(output_dir, "case_events.outx")
-    csv_path = os.path.join(output_dir, "case_events.csv")
+    output_dir = os.path.join(str(tmpdir), "case_base_events")
+    outx_path = os.path.join(output_dir, "case_base_events.outx")
+    csv_path = os.path.join(output_dir, "case_base_events.csv")
     assert os.path.isfile(outx_path)
     assert os.path.isfile(csv_path)
     assert _read_csv(csv_path)[0] == ["time", "Rotor speed"]
