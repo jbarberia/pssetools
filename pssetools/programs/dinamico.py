@@ -8,11 +8,62 @@ Ejecuta simulaciones dinámicas secuencialmente.
 
 import os
 import shutil
+import subprocess
 import sys
 import re
 import time
 from pssetools.programs import BaseProgram
 from pssetools.utils.outx import convert_outx_to_csv
+
+
+def run_basename(sav, snp, script):
+    """Nombre de la corrida: <caso>_<snapshot>_<evento>."""
+    parts = [os.path.splitext(os.path.basename(p))[0] for p in (sav, snp, script)]
+    return "{}_{}_{}".format(*parts)
+
+
+def parse_timeout(value):
+    """Convierte el timeout a segundos (float). Vacío, None o 0 = sin límite."""
+    if value is None:
+        return None
+    text = str(value).strip().replace(",", ".")
+    if not text:
+        return None
+    seconds = float(text)
+    if seconds < 0:
+        raise ValueError("El timeout debe ser positivo: {}".format(value))
+    return seconds or None
+
+
+def _python_executable():
+    """Intérprete para el proceso hijo (sys.executable puede no ser python.exe si se embebe)."""
+    exe = sys.executable or ""
+    if os.path.basename(exe).lower().startswith("python"):
+        return exe
+    candidate = os.path.join(sys.prefix, "python.exe")
+    return candidate if os.path.exists(candidate) else "python"
+
+
+def run_with_timeout(cmd, timeout, poll=0.5):
+    """Ejecuta cmd y lo mata (con todo su árbol de procesos) si supera timeout segundos.
+
+    Devuelve (returncode, timed_out).
+    """
+    proc = subprocess.Popen(cmd)
+    t0 = time.time()
+    while proc.poll() is None:
+        if time.time() - t0 > timeout:
+            if os.name == "nt":
+                with open(os.devnull, "w") as devnull:
+                    subprocess.call(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                                    stdout=devnull, stderr=devnull)
+            else:
+                proc.kill()
+            proc.wait()
+            return proc.returncode, True
+        time.sleep(poll)
+    return proc.returncode, False
+
 
 class DynamicSimulationProgram(BaseProgram):
     order = 43
@@ -67,16 +118,31 @@ class DynamicSimulationProgram(BaseProgram):
                 "type": "bool",
                 "default": False,
             },
+            {
+                "name": "timeout",
+                "label": "Timeout por corrida [s] (vacio = sin limite):",
+                "type": "text",
+                "default": "",
+                "editable": False,
+            },
         ]
 
     def run(self, parsed_params):
         self.main(**parsed_params)
 
 
-    def main(self, cases, snapshot, dlls, convload, scripts, debug=False, overwrite=True, output_dir=".", temp_dir=".", convert_outx=False):
+    def main(self, cases, snapshot, dlls, convload, scripts, debug=False, overwrite=True, output_dir=".", temp_dir=".", convert_outx=False, timeout=None):
+        """Devuelve 0 si todas las corridas terminaron a tiempo y 2 si alguna supero el timeout."""
         if not cases or not snapshot:
             print("ERROR: Debe proveer al menos un caso (.sav) y un snapshot (.snp).")
-            return
+            return 0
+
+        timeout = parse_timeout(timeout)
+        if timeout:
+            return self._main_with_timeout(
+                cases, snapshot, dlls, convload, scripts, debug, overwrite,
+                output_dir, temp_dir, convert_outx, timeout
+            )
 
         psspy = self.psspy
         psspy.psseinit()
@@ -94,18 +160,64 @@ class DynamicSimulationProgram(BaseProgram):
                     )
                 except Exception as e:
                     print("Error durante la simulación de {}: {}".format(os.path.basename(sav_file), e))
+        return 0
 
-                
+    def _main_with_timeout(self, cases, snapshot, dlls, convload, scripts, debug, overwrite,
+                           output_dir, temp_dir, convert_outx, timeout):
+        """Corre cada simulación en un proceso hijo y lo termina si supera el timeout.
+
+        Un proceso aparte es la única forma confiable de cortar PSS/E cuando queda
+        trabado (por ejemplo, en el diálogo modal de "Floating-Point Exception").
+        """
+        script_path = os.path.splitext(os.path.abspath(__file__))[0] + ".py"
+        timed_out_runs = []
+        for sav_file in cases:
+            if not os.path.exists(sav_file):
+                print("Advertencia: El caso no existe, omitiendo -> {}".format(sav_file))
+                continue
+            for script in scripts:
+                cmd = [_python_executable(), script_path,
+                       "--cases", sav_file,
+                       "--convload", convload,
+                       "--snapshot", snapshot,
+                       "--scripts", script,
+                       "--output-dir", output_dir,
+                       "--temp-dir", temp_dir]
+                dll_list = [d for d in (dlls or []) if d]
+                if dll_list:
+                    cmd += ["--dlls"] + dll_list
+                if debug:
+                    cmd.append("--debug")
+                if not overwrite:
+                    cmd.append("--no-overwrite")
+                if convert_outx:
+                    cmd.append("--convert-outx")
+
+                basename = run_basename(sav_file, snapshot, script)
+                _, timed_out = run_with_timeout(cmd, timeout)
+                if timed_out:
+                    timed_out_runs.append(basename)
+                    msg = "\nTIMEOUT: simulacion detenida tras {:.0f} s\n".format(timeout)
+                    sys.stdout.write("{}: {}".format(basename, msg.strip()) + "\n")
+                    pdv_file = os.path.join(output_dir, basename, basename + ".pdv")
+                    try:
+                        with open(pdv_file, "a") as f:
+                            f.write(msg)
+                    except (IOError, OSError):
+                        pass
+
+        if timed_out_runs:
+            sys.stdout.write("Corridas detenidas por timeout ({}):\n  {}\n".format(
+                len(timed_out_runs), "\n  ".join(timed_out_runs)))
+            return 2
+        return 0
 
     def _run_single_simulation(self, psspy, sav, snp, dlls, convload, script, output_dir, debug, overwrite, convert_outx=False):
         """Lógica central de simulación dinámica para un único caso."""
 
         t0 = time.time()
-        
-        sav_basename, _ = os.path.splitext(os.path.basename(sav))
-        snp_basename, _ = os.path.splitext(os.path.basename(snp))
-        py_basename, _ = os.path.splitext(os.path.basename(script))
-        basename = "{}_{}_{}".format(sav_basename, snp_basename, py_basename)
+
+        basename = run_basename(sav, snp, script)
 
         output_dir = os.path.join(output_dir, basename)
         if overwrite and os.path.isdir(output_dir):
@@ -293,10 +405,17 @@ if __name__ == "__main__":
         help="Carpeta de archivos temporales (por defecto: directorio actual)."
     )
 
+    parser.add_argument(
+        "--timeout",
+        default=None,
+        help=("Tiempo maximo por corrida en segundos. Cada corrida se ejecuta en un proceso "
+              "aparte que se termina al superarlo (codigo de salida 2).")
+    )
+
     args = parser.parse_args()
 
     program = DynamicSimulationProgram()
-    program.main(
+    code = program.main(
         cases=args.cases,
         snapshot=args.snapshot,
         dlls=args.dlls,
@@ -307,4 +426,6 @@ if __name__ == "__main__":
         output_dir=args.output_dir,
         temp_dir=args.temp_dir,
         convert_outx=args.convert_outx,
+        timeout=args.timeout,
     )
+    sys.exit(code or 0)

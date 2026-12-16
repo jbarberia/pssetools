@@ -101,6 +101,25 @@ Las primeras columnas identifican el elemento estudiado:
 Para exportar a Excel se requiere `pandas` y `openpyxl`. El parser tambien
 reconoce reportes con secciones `GENERATOR BUS`, `LOAD BUS` y `BUS NAME`.
 
+## Simulacion dinamica y verificacion de criterios
+
+**Simulacion Dinamica** (`programs/dinamico.py`) acepta un timeout por corrida
+(`--timeout` en segundos; vacio = sin limite). Con timeout, cada corrida se ejecuta
+en un proceso aparte que se termina si lo supera, aunque PSS/E haya quedado colgado
+(por ejemplo, en el dialogo de "Floating-Point Exception"). La corrida cortada queda
+anotada en su `.pdv` y el programa termina con codigo 2.
+
+**Verificacion de Criterios Dinamicos** (`programs/verifica_dinamico.py`) toma la
+carpeta de resultados (una subcarpeta por corrida con su `.outx` o `.csv` y su `.pdv`)
+y escribe una tabla `.tsv` con una fila por corrida: tension minima y maxima despues
+del despeje, tiempo bajo 0,8 pu y sobre 1,2 pu, frecuencia de las maquinas por isla,
+apertura angular, deslizamiento de polos, si la corrida termino y la cantidad de
+"Network not converged". No necesita PSS/E: corre con Python 2.7 o 3.
+
+```
+C:\Python27\python.exe pssetools\programs\verifica_dinamico.py --results-dir y:\dinamico\output --output-file y:\dinamico\verificacion.tsv --clearing-time 1.08
+```
+
 ## Estructura del proyecto
 
 * `pssetools/main.py`: ventana principal y descubrimiento dinamico de programas.

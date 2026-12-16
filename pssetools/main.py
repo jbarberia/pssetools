@@ -37,7 +37,7 @@ class PSSEAutomationApp(object):
         self.root = root
         self.root.title("PSSE Automation")
         self.root.geometry("950x740")
-        self.root.attributes("-topmost", True)
+        # self.root.attributes("-topmost", True)
 
         self._build_menu_bar()
         self._bind_hotkeys()
@@ -517,6 +517,10 @@ class PSSEAutomationApp(object):
         if param["type"] in ["file", "save"]:
             browse_btn = tk.Button(self.param_frame, text="...", width=3,
                                     command=lambda e=entry, t=param["type"]: self._browse_file(e, t))
+            browse_btn.grid(row=row, column=2, padx=2, pady=3)
+        elif param["type"] == "dir":
+            browse_btn = tk.Button(self.param_frame, text="...", width=3,
+                                    command=lambda e=entry: self._browse_directory(e))
             browse_btn.grid(row=row, column=2, padx=2, pady=3)
 
         if param.get("editable", True):

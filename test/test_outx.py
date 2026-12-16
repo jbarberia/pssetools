@@ -191,8 +191,7 @@ class _FakePsspy(object):
 def test_dynamic_simulation_option_keeps_outx_and_writes_csv(
         tmpdir, variant, expected_header):
     program = DynamicSimulationProgram.__new__(DynamicSimulationProgram)
-    option = program.get_parameters()[-1]
-    assert option["name"] == "convert_outx"
+    option = [p for p in program.get_parameters() if p["name"] == "convert_outx"][0]
     assert option["type"] == "bool"
     assert option["default"] is False
 
