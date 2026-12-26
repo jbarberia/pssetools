@@ -11,8 +11,8 @@ def create_snapshot(sav, snp, dyr, cc, ct, **kwargs):
         sav (str): Input PSS/E case file (.sav).
         snp (str): Output snapshot file (.snp).
         dyr (list of str): List of dynamic data files (.dyr).
-        cc (str): Path for the CONEC (.flx) source file to be generated.
-        ct (str): Path for the CONET (.flx) source file to be generated.
+        cc (str): Path for the CONEC (.flx) source file to be generated. Empty in PSS/E 36.
+        ct (str): Path for the CONET (.flx) source file to be generated. Empty in PSS/E 36.
         **kwargs: Additional keyword arguments.
 
     Returns:
@@ -33,6 +33,18 @@ def create_snapshot(sav, snp, dyr, cc, ct, **kwargs):
     # genero el primer dyr
     if len(dyr) == 0:
         raise ValueError("No hay *.dyr a cargar")
+
+    # PSS/E 36 no tiene CONEC/CONET: sin esos archivos se leen los .dyr directamente
+    if psspy.psseversion()[1] >= 36 and not (cc and ct):
+        ierr = psspy.dyre_new_2([1,1,1,1], dyr[0])
+        if ierr != 0:
+            raise RuntimeError("dyre_new_2: error {} al leer {}".format(ierr, dyr[0]))
+        for dyr_file in dyr[1:]:
+            ierr = psspy.dyre_add_2([_i,_i,_i,_i], dyr_file)
+            if ierr != 0:
+                raise RuntimeError("dyre_add_2: error {} al leer {}".format(ierr, dyr_file))
+        return psspy.snap(sfile=snp)
+
     psspy.dyre_new([1,1,1,1], dyr[0], cc, ct, "")
 
     with open(cc, "r") as conec: cc_lines = conec.readlines()
