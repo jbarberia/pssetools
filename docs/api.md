@@ -12,7 +12,7 @@ El programa debe seguir estas convenciones para ser descubierto dinámicamente p
 1. **Herencia**: La clase principal debe heredar de `BaseProgram`.
 2. **Definición de Parámetros**: El script debe definir una lista de parámetros que la GUI convertirá en campos de entrada. Cada parámetro debe tener:
    - `label`: Nombre visible en la interfaz.
-   - `type`: Tipo de dato (`file`, `save`, `dir`, `bool`, `multi_file`, `text`). `dir` muestra un selector de carpeta.
+   - `type`: Tipo de dato (`file`, `save`, `dir`, `bool`, `multi_file`, `choice`, `text`). `dir` muestra un selector de carpeta. `choice` muestra una lista desplegable con los valores de `options`.
    - `default`: Valor predeterminado.
 3. **Método `run`**: Debe implementar el método `run(self, params)`, donde `params` es un diccionario con los valores ingresados en la GUI.
 

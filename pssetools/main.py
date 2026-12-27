@@ -10,10 +10,12 @@ try:
     import tkinter as tk
     from tkinter import filedialog as tkFileDialog
     from tkinter import messagebox as TkMessageBox
+    from tkinter import ttk
 except ImportError:
     import Tkinter as tk
     import tkFileDialog
     import tkMessageBox as TkMessageBox  # Fix: Alias coherente para Py2
+    import ttk
 
 import os
 import re
@@ -453,6 +455,8 @@ class PSSEAutomationApp(object):
                 self._build_multi_file_row(i, param, default_val)
             elif param["type"] == "bool":
                 self._build_bool_row(i, param, default_val)
+            elif param["type"] == "choice":
+                self._build_choice_row(i, param, default_val)
             else:
                 self._build_entry_row(i, param, default_val)
 
@@ -502,6 +506,19 @@ class PSSEAutomationApp(object):
         self.param_entries[param["name"]] = var
 
         
+    def _build_choice_row(self, row, param, default_val):
+        """Lista desplegable de solo lectura con los valores de param["options"]."""
+        options = [self.safe_text(o) for o in param["options"]]
+        value = self.safe_text(default_val)
+        if value not in options:
+            value = self.safe_text(param.get("default", options[0]))
+
+        combo = ttk.Combobox(self.param_frame, values=options, state="readonly", width=10)
+        combo.set(value)
+        combo.grid(row=row, column=1, sticky="w", padx=5, pady=3)
+        self.param_entries[param["name"]] = combo
+
+
     def _build_entry_row(self, row, param, default_val):            
         entry = tk.Entry(self.param_frame, font=("Courier", 9))
         entry.grid(row=row, column=1, sticky="ew", padx=5, pady=3)

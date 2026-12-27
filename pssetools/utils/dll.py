@@ -14,7 +14,7 @@ def compilacion(dll, sources, psse_vrsn=34, ivfversion="latest"):
     Args:
         dll (str): Output path for the generated DLL.
         sources (list): List of source, object, and library files.
-        psse_vrsn
+        psse_vrsn (int): PSS/E major version to build for (34 -> x86, 36 -> x64).
         ivfversion
         
     Returns:
@@ -91,7 +91,8 @@ def compilacion(dll, sources, psse_vrsn=34, ivfversion="latest"):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="PSS/E DLL Compiler Backend")
     parser.add_argument("--dll", required=True, help="Ruta de salida para el archivo .dll")
+    parser.add_argument("--psse-version", type=int, default=34, help="Version de PSS/E de destino (34, 36)")
     parser.add_argument("--sources", nargs='+', required=True, help="Lista de archivos fuente (.f, .flx, .obj)")
     
     args = parser.parse_args()    
-    sys.exit(compilacion(args.dll, args.sources))
+    sys.exit(compilacion(args.dll, args.sources, psse_vrsn=args.psse_version))
