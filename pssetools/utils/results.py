@@ -1,7 +1,10 @@
 # coding: latin-1
 import os
+from pssetools.programs import BaseProgram
+
+BaseProgram.set_psse_path()
+
 import pandas as pd
-import psse34
 import psspy
 
 

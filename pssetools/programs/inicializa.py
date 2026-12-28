@@ -15,9 +15,11 @@ Utilidad para inicializar el caso
 import os
 import re
 import sys
-import psse34
-import psspy
 from pssetools.programs import BaseProgram
+
+BaseProgram.set_psse_path()
+
+import psspy
 
 
 class DynStrtDebug(BaseProgram):

@@ -29,7 +29,7 @@ class BaseProgram(object):
         is_64_bits = sys.maxsize > 2**32
         
         # Secuencia ordenada de intentos de importacion segun arquitectura
-        candidates = ["psse36", "psse3606", "psse35", "psse34"] if is_64_bits else ["psse34", "psse33"]
+        candidates = ["psse3606", "psse36", "psse35", "psse34"] if is_64_bits else ["psse34", "psse33"]
         
         psse_loaded = False
         for mod_name in candidates:
