@@ -35,6 +35,27 @@ def parse_timeout(value):
     return seconds or None
 
 
+def missing_libraries(dlls):
+    """Lista de DLL indicadas que no existen en disco."""
+    return [d for d in (dlls or []) if d and not os.path.isfile(d)]
+
+
+def load_model_libraries(psspy, dlls):
+    """Carga las DLL de modelos de usuario; lanza una excepcion si alguna falla."""
+    reasons = {
+        1: "no se encontro la libreria",
+        2: "fallo la carga (arquitectura, version de PSS/E o dependencias)",
+        3: "no se cumplen los requisitos previos de la API",
+    }
+    for library in dlls or []:
+        if not library:
+            continue
+        ierr = psspy.addmodellibrary(library)
+        if ierr != 0:
+            raise Exception("No se pudo cargar la DLL {}: {} (ierr={})".format(
+                library, reasons.get(ierr, "error desconocido"), ierr))
+
+
 def _python_executable():
     """Intérprete para el proceso hijo (sys.executable puede no ser python.exe si se embebe)."""
     exe = sys.executable or ""
@@ -132,10 +153,17 @@ class DynamicSimulationProgram(BaseProgram):
 
 
     def main(self, cases, snapshot, dlls, convload, scripts, debug=False, overwrite=True, output_dir=".", temp_dir=".", convert_outx=False, timeout=None):
-        """Devuelve 0 si todas las corridas terminaron a tiempo y 2 si alguna supero el timeout."""
+        """Devuelve 0 si todas las corridas terminaron a tiempo, 1 si falta alguna DLL
+        y 2 si alguna corrida supero el timeout."""
         if not cases or not snapshot:
             print("ERROR: Debe proveer al menos un caso (.sav) y un snapshot (.snp).")
             return 0
+
+        # Sin sus DLL, PSS/E simula igual pero ignora los modelos de usuario
+        missing = missing_libraries(dlls)
+        if missing:
+            print("ERROR: No existen las siguientes DLL, no se simula:\n  {}".format("\n  ".join(missing)))
+            return 1
 
         timeout = parse_timeout(timeout)
         if timeout:
@@ -257,9 +285,11 @@ class DynamicSimulationProgram(BaseProgram):
             exec(code, locals_vars)
         
         # Cargar librerías DLL de usuario
-        for library in dlls:
-            if library and os.path.exists(library):
-                psspy.addmodellibrary(library)
+        try:
+            load_model_libraries(psspy, dlls)
+        except Exception:
+            psspy.t_progress_output(6) # Liberar archivo output
+            raise
           
         # 4. Inicializar Condiciones
         ierr = psspy.strt_2([1, 1], out_file) 

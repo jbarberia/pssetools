@@ -6,8 +6,10 @@ import sys
 import time
 
 import numpy as np
+import pytest
 
-from pssetools.programs.dinamico import parse_timeout, run_basename, run_with_timeout
+from pssetools.programs.dinamico import (
+    DynamicSimulationProgram, load_model_libraries, parse_timeout, run_basename, run_with_timeout)
 from pssetools.programs.verifica_dinamico import DynamicCriteriaCheck
 from pssetools.utils.dyn_check import evaluar, verificar_carpeta, escribir_tsv, COLUMNAS
 
@@ -164,3 +166,28 @@ def test_run_with_timeout_termina_a_tiempo():
     code, timed_out = run_with_timeout([sys.executable, "-c", "pass"], 30.0, poll=0.1)
     assert not timed_out
     assert code == 0
+
+
+class FakePsspy(object):
+    def __init__(self, ierr):
+        self.ierr = ierr
+        self.loaded = []
+
+    def addmodellibrary(self, library):
+        self.loaded.append(library)
+        return self.ierr
+
+
+def test_load_model_libraries():
+    psspy = FakePsspy(0)
+    load_model_libraries(psspy, ["a.dll", "", "b.dll"])
+    assert psspy.loaded == ["a.dll", "b.dll"]
+    with pytest.raises(Exception, match="a.dll"):
+        load_model_libraries(FakePsspy(2), ["a.dll"])
+
+
+def test_dll_inexistente_no_simula(tmp_path, capsys):
+    program = DynamicSimulationProgram.__new__(DynamicSimulationProgram)
+    dll = str(tmp_path / "falta.dll")
+    assert program.main(["a.sav"], "a.snp", [dll], "c.py", ["e.py"]) == 1
+    assert dll in capsys.readouterr().out

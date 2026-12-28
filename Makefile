@@ -5,7 +5,7 @@ PYTHON314="C:/Python314/python.exe"
 
 install: clean
 	$(PYTHON27) -m pip install .	
-# 	$(PYTHON314) -m pip install -e .
+	$(PYTHON314) -m pip install -e .
 
 test:
 	$(PYTHON27) -m pytest 
