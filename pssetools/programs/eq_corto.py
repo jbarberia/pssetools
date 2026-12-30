@@ -163,7 +163,6 @@ class Equivalente(BaseProgram):
         # 5. Coloca generadores equivalentes
         psspy.bsys(1, 0, [0.0, 0.0], 0, [], len(barras_dentro), barras_dentro, 0, [], 0, [])
         psspy.bgen(1, 0, 1)
-        import pdb; pdb.set_trace()
         for ibus in barras_dentro:
             psspy.seq_machine_data_4(
                 ibus, "99",
