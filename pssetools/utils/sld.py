@@ -2,11 +2,18 @@
 from __future__ import absolute_import, division, print_function, unicode_literals
 import re
 
+from pssetools import session
+
 def get_selected_map_strings():
     """Generador que obtiene los tokens del MapString para los componentes
 
     seleccionados en el diagrama unifilar (SLD) activo de PSS/E.
     """
+    if session.current:      # la ventana corre en otro proceso: leer la seleccion en PSS/E
+        for tokens in session.current.call_now("selection"):
+            yield tokens
+        return
+
     try:
         import sliderPy
     except ImportError:

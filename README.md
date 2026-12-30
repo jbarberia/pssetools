@@ -51,6 +51,21 @@ pssetools.gui()
 
 ![assets/gui.png](assets/gui.png)
 
+### Sin bloquear PSS/E
+
+Dentro de PSS/E, `pssetools.gui()` abre la ventana en un proceso aparte y devuelve el control
+enseguida: se puede seguir usando PSS/E con la ventana abierta. Volver a llamarla la trae al frente.
+
+* Los programas, los asistentes y *Sensitivity Analysis* trabajan sobre la sesion abierta, como
+  antes. Mientras un programa corre, PSS/E queda ocupado, porque `psspy` solo admite su hilo
+  principal; la ventana sigue respondiendo.
+* La salida de los programas sale en la consola de PSS/E. El resultado queda en la barra inferior.
+* Con un dialogo de PSS/E abierto no se ejecuta nada: la ventana avisa.
+* Los errores de la ventana quedan en `%LOCALAPPDATA%\pssetools\gui.log`.
+
+`pssetools.gui(blocking=True)` usa la forma anterior, en el mismo proceso. Es tambien la que se usa
+fuera de PSS/E.
+
 ## Analisis de sensibilidad
 
 La herramienta se abre desde `Tools > Sensitivity Analysis...` dentro de la
@@ -123,6 +138,7 @@ C:\Python27\python.exe pssetools\programs\verifica_dinamico.py --results-dir y:\
 ## Estructura del proyecto
 
 * `pssetools/main.py`: ventana principal y descubrimiento dinamico de programas.
+* `pssetools/host.py`, `session.py`, `remote_gui.py`: ventana en proceso aparte (servidor en PSS/E, cliente y ventana).
 * `pssetools/programs/`: programas ejecutables que heredan de `BaseProgram`.
 * `pssetools/tools/`: asistentes graficos para tareas interactivas de PSS/E.
 * `pssetools/utils/`: funciones de procesamiento, exportacion y parsing.
