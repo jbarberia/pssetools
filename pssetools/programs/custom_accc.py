@@ -7,7 +7,38 @@ y generando los casos .sav resultantes post-contingencia.
 """
 import os
 import inspect
+import sys
+import types
 from pssetools.programs import BaseProgram
+
+
+def load_contingencies(path):
+    """Carga el .py de contingencias y devuelve {nombre: funcion}."""
+    name = os.path.splitext(os.path.basename(path))[0]
+
+    # Los archivos suelen empezar con 'import psse34'. PSS/E ya esta inicializado, asi que se ignora:
+    # ese modulo puede no existir en esta version de Python o apuntar a otro PSS/E.
+    ignored = [m for m in ("psse33", "psse34", "psse35", "psse36") if m not in sys.modules]
+    for m in ignored:
+        sys.modules[m] = types.ModuleType(m)
+    try:
+        if sys.version_info[0] == 2:
+            import imp
+            module = imp.load_source(name, path)
+        else:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location(name, path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+    finally:
+        for m in ignored:
+            sys.modules.pop(m, None)
+
+    return {
+        nombre: func
+        for nombre, func in inspect.getmembers(module, inspect.isfunction)
+        if getattr(func, '__module__', '') == name and not nombre.startswith('_')
+    }
 
 
 class CustomACCCProgram(BaseProgram):
@@ -37,23 +68,7 @@ class CustomACCCProgram(BaseProgram):
         psspy.psseinit()
         _f = psspy.getdefaultreal()
 
-        ruta_contingencias = os.path.abspath(con_file)
-        nombre_modulo = os.path.splitext(os.path.basename(ruta_contingencias))[0]
-
-        try:
-            import importlib.util
-            spec = importlib.util.spec_from_file_location(nombre_modulo, ruta_contingencias)
-            contingencies = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(contingencies)
-        except (ImportError, AttributeError):
-            import imp
-            contingencies = imp.load_source(nombre_modulo, ruta_contingencias)
-
-        LISTA_CONTINGENCIAS = {
-            nombre: func 
-            for nombre, func in inspect.getmembers(contingencies, inspect.isfunction)
-            if getattr(func, '__module__', '') == nombre_modulo and not nombre.startswith('_')
-        }
+        LISTA_CONTINGENCIAS = load_contingencies(os.path.abspath(con_file))
 
         for case in cases:
             for nombre_ctg, funcion_ctg in LISTA_CONTINGENCIAS.items():
