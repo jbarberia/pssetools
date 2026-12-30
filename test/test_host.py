@@ -134,3 +134,28 @@ def test_seleccion_remota(psse, monkeypatch):
     from pssetools.utils import sld
     monkeypatch.setattr(sld, "get_selected_map_strings", lambda: iter([["BU", "151"]]))
     assert in_window(lambda: psse[1].call("selection")) == [["BU", "151"]]
+
+
+def test_acentos(psse):
+    """psspy recibe str nativo (en Python 2, bytes) y la ventana recibe texto."""
+    _, client, psspy = psse
+    got = []
+    psspy.case = lambda path: got.append(path) or 0
+    in_window(lambda: session.RemotePsspy(client).case(u"C:/a\xf1o/x.sav"))
+    assert type(got[0]) is str
+    assert (got[0].decode("mbcs") if sys.version_info[0] == 2 else got[0]) == u"C:/a\xf1o/x.sav"
+
+    psspy.notona = lambda bus: (0, u"opci\xf3n".encode("utf-8") if sys.version_info[0] == 2 else u"opci\xf3n")
+    assert in_window(lambda: session.RemotePsspy(client).notona(1)) == [0, u"opci\xf3n"]
+
+
+def test_abre_la_ventana_con_entorno_unicode(psse, monkeypatch):
+    """psse34 deja valores unicode en os.environ, que Popen de Python 2 rechaza."""
+    h, _, _ = psse
+    seen = []
+    real = host.subprocess.Popen
+    monkeypatch.setattr(host.os, "environ", dict(os.environ, PSSE_X=u"C:/a\xf1o"))
+    monkeypatch.setattr(host.subprocess, "Popen",
+                        lambda cmd, env: seen.append(env) or real([sys.executable, "-c", ""], env=env))
+    h.open_window()
+    assert h.window.wait() == 0 and session.ENV in seen[0]

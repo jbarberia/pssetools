@@ -20,26 +20,40 @@ class Disconnected(SessionError):
     """PSS/E se cerro o corto la conexion."""
 
 
-def native(value):
-    """En Python 2, psspy y los programas esperan str y no unicode."""
+def native(value, encoding=None):
+    """En Python 2 pasa unicode a str. Lo que no es ASCII solo se convierte si se da encoding."""
     if sys.version_info[0] > 2:
         return value
     if isinstance(value, dict):
-        return dict((native(k), native(v)) for k, v in value.items())
+        return dict((native(k, encoding), native(v, encoding)) for k, v in value.items())
     if isinstance(value, list):
-        return [native(v) for v in value]
+        return [native(v, encoding) for v in value]
     if isinstance(value, unicode):  # noqa: F821
         try:
             return value.encode("ascii")
         except UnicodeEncodeError:
-            return value
+            return value.encode(encoding) if encoding else value
+    return value
+
+
+def _to_unicode(value):
+    """Python 2: los fuentes estan en utf-8 y los nombres que devuelve psspy, en latin-1."""
+    if isinstance(value, dict):
+        return dict((_to_unicode(k), _to_unicode(v)) for k, v in value.items())
+    if isinstance(value, (list, tuple)):
+        return [_to_unicode(v) for v in value]
+    if isinstance(value, bytes):
+        try:
+            return value.decode("utf-8")
+        except UnicodeDecodeError:
+            return value.decode("latin-1")
     return value
 
 
 def encode(data):
     if sys.version_info[0] > 2:
         return json.dumps(data, default=str).encode("ascii")
-    return json.dumps(data, default=str, encoding="latin-1")
+    return json.dumps(_to_unicode(data), default=str)
 
 
 class Session(object):

@@ -151,7 +151,7 @@ class Host(object):
 
     def _handle(self, raw):
         try:
-            req = session.native(json.loads(raw.decode("ascii")))
+            req = session.native(json.loads(raw.decode("ascii")), "mbcs")   # psspy 34 no acepta unicode
             token = str(req.get("token", "")).encode("ascii", "replace")
             if not hmac.compare_digest(token, self.token.encode("ascii")):
                 return {"error": "token invalido"}
@@ -214,6 +214,10 @@ class Host(object):
         env.pop("PYTHONHOME", None)
         env["PYTHONPATH"] = str(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         env[session.ENV] = str(json.dumps({"port": self.server.getsockname()[1], "token": self.token}))
+        if sys.version_info[0] == 2:         # psse34 deja valores unicode y Popen solo admite str
+            env = dict((k.encode("mbcs") if isinstance(k, unicode) else k,          # noqa: F821
+                        v.encode("mbcs") if isinstance(v, unicode) else v)          # noqa: F821
+                       for k, v in env.items())
         self.window = subprocess.Popen([exe, "-m", "pssetools.remote_gui"], env=env)
 
     def close(self):
