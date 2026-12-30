@@ -12,6 +12,9 @@ Por ejemplo para seccionar el NOA usar como límite:
 LII 5016 8011 1
 LII 6006 8004 1
 
+Los tipos son LII (linea), TR (transformador de dos arrollamientos), T3
+(transformador de tres arrollamientos: T3 i j k ckt) y SYS (switch de sistema).
+
 case_1 contiene la isla con la barra 8000
 case_2 contiene la isla con la barra 2620
 
@@ -138,6 +141,8 @@ if __name__ == "__main__":
             "  8000 2620\n"
             "  LII 5016 8011 1\n"
             "  LII 6006 8004 1\n\n"
+            "Tipos: LII linea, TR transformador, T3 transformador de tres\n"
+            "arrollamientos (T3 i j k ckt), SYS switch de sistema.\n\n"
             "case_1 contiene la isla con la barra 8000\n"
             "case_2 contiene la isla con la barra 2620"
         ),

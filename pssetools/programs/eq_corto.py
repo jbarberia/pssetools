@@ -15,11 +15,15 @@ LII 6006 8004 1
 siendo 8000 una barra interna a la isla y 2620 una barra externa a la isla para 
 poder verificar si se desmembra correctamente el sistema.
 
+Los tipos son LII (linea), TR (transformador de dos arrollamientos), T3
+(transformador de tres arrollamientos: T3 i j k ckt) y SYS (switch de sistema).
+
 Al terminar compara las impedancias de falla de las barras de frontera contra
 el caso original y avisa si alguna difiere en mas de 1 %.
 """
 from pssetools.programs import BaseProgram
 from pssetools.utils.topology import (
+    ErrorDeElemento,
     parse_boundaries,
     get_island_buses,
     get_boundary_buses,
@@ -309,8 +313,13 @@ class Equivalente(BaseProgram):
         for ibus in barras_dentro:
             a_abrir.update(r for r in _ramas_de(psspy, ibus) if isla.issuperset(r[0]))
         for barras, ckt in a_abrir:
-            for tipo in ["T3"] if len(barras) == 3 else ["LII", "SYS"]:
-                set_element_status(psspy, tipo, list(barras) + [ckt], status=0)
+            ident = list(barras) + [ckt]
+            try:
+                set_element_status(psspy, "T3" if len(barras) == 3 else "LII", ident)
+            except ErrorDeElemento as e:
+                if not e.tipo_real:
+                    raise
+                set_element_status(psspy, e.tipo_real, ident)
 
         _subsistema(psspy, 1, barras_dentro)
         for enteros, textos, eliminar in [
@@ -506,6 +515,8 @@ if __name__ == "__main__":
             "  8000 2620\n"
             "  LII 5016 8011 1\n"
             "  LII 6006 8004 1\n\n"
+            "Tipos: LII linea, TR transformador, T3 transformador de tres\n"
+            "arrollamientos (T3 i j k ckt), SYS switch de sistema.\n\n"
             "siendo 8000 una barra interna a la isla y 2620 una barra externa."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,

@@ -1,7 +1,83 @@
 # coding: latin-1
 import os
 import tempfile
-from pssetools.utils.topology import parse_boundaries
+import pytest
+from pssetools.utils.topology import (
+    ErrorDeElemento,
+    open_boundaries,
+    parse_boundaries,
+    set_element_status,
+)
+
+
+class PsspyFalso(object):
+    """Caso con la linea 1-2, el transformador 2-3, el switch 3-4 y el T3 1-2-3."""
+
+    def __init__(self):
+        self.abiertos = []
+
+    def _cambiar(self, tipo, ident, codigos):
+        reales = {(1, 2): "LII", (2, 3): "TR", (3, 4): "SYS", (1, 2, 3): "T3"}
+        real = reales.get(tuple(ident[:-1]))
+        if real == tipo:
+            self.abiertos.append((tipo,) + tuple(ident))
+            return 0
+        return codigos[real]
+
+    def branch_chng_3(self, *ident, **kw):
+        return self._cambiar("LII", ident, {"TR": 3, "SYS": 11, None: 9})
+
+    def two_winding_chng_6(self, *ident, **kw):
+        return self._cambiar("TR", ident, {"LII": 3, None: 12}), None
+
+    def system_swd_chng(self, *ident, **kw):
+        return self._cambiar("SYS", ident, {"TR": 3, "LII": 4, None: 13})
+
+    def three_wnd_imped_chng_4(self, *ident, **kw):
+        return self._cambiar("T3", ident, {None: 13}), None
+
+
+def test_abre_cada_tipo():
+    psspy = PsspyFalso()
+    open_boundaries(psspy, [
+        ["LII", 1, 2, "1"], ["TR", 2, 3, "1"], ["SYS", 3, 4, "1"], ["T3", 1, 2, 3, "1"]
+    ])
+    assert [a[0] for a in psspy.abiertos] == ["LII", "TR", "SYS", "T3"]
+
+
+def test_transformador_cargado_como_linea():
+    with pytest.raises(RuntimeError) as e:
+        open_boundaries(PsspyFalso(), [["LII", 2, 3, "1"], ["TR", 1, 2, "1"]])
+    assert "LII 2 3 1: es un transformador" in str(e.value)
+    assert "corresponde el tipo TR" in str(e.value)
+    assert "TR 1 2 1: no es un transformador" in str(e.value)
+
+
+def test_frontera_inexistente_avisa_y_sigue(capsys):
+    psspy = PsspyFalso()
+    open_boundaries(psspy, [["TR", 8, 9, "1"], ["LII", 1, 2, "1"]])
+    assert "TR 8 9 1: no existe en el caso" in capsys.readouterr()[0]
+    assert len(psspy.abiertos) == 1
+
+
+def test_error_al_cambiar_estado():
+    with pytest.raises(ErrorDeElemento):
+        set_element_status(PsspyFalso(), "TR", [8, 9, "1"])
+
+
+def test_tipo_de_frontera_desconocido(tmpdir):
+    archivo = tmpdir.join("limites.txt")
+    archivo.write("1 2\nXX 1 2 1\n")
+    with pytest.raises(ValueError):
+        parse_boundaries(str(archivo))
+
+
+def test_parse_boundaries_tr_li_y_comentarios(tmpdir):
+    archivo = tmpdir.join("limites.txt")
+    archivo.write("# uno\n1 2\n# dos\nTR 1 2 1\nLI 3 4 2\n")
+    assert parse_boundaries(str(archivo)) == (
+        1, 2, [["TR", 1, 2, "1"], ["LII", 3, 4, "2"]]
+    )
 
 
 def test_parse_boundaries():
