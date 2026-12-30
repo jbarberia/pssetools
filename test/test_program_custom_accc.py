@@ -73,6 +73,8 @@ def test_custom_accc_and_extractor_flow():
         assert not df_results.empty, "El archivo estatico.xlsx esta vacio"
         assert "CASO" in df_results.columns, "Falta la columna CASO en el Excel de salida"
         assert "ELEMENTO" in df_results.columns, "Falta la columna ELEMENTO en el Excel de salida"
+        barras = df_results[df_results["ELEMENTO"] == "BU"]["ID1"].astype(int)
+        assert sorted(set(barras)) == [1, 2, 3, 4], "Faltan barras del archivo de monitoreo"
 
     finally:
         pass

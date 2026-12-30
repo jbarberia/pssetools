@@ -7,7 +7,52 @@ y generando los casos .sav resultantes post-contingencia.
 """
 import os
 import inspect
+import re
+import sys
+import types
 from pssetools.programs import BaseProgram
+
+
+def load_contingencies(path):
+    """Carga el .py de contingencias y devuelve {nombre: funcion}."""
+    name = os.path.splitext(os.path.basename(path))[0]
+
+    # Los archivos suelen empezar con 'import psse34'. PSS/E ya esta inicializado, asi que se ignora:
+    # ese modulo puede no existir en esta version de Python o apuntar a otro PSS/E.
+    ignored = [m for m in ("psse33", "psse34", "psse35", "psse36") if m not in sys.modules]
+    for m in ignored:
+        sys.modules[m] = types.ModuleType(m)
+    try:
+        if sys.version_info[0] == 2:
+            import imp
+            module = imp.load_source(name, path)
+        else:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location(name, path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+    finally:
+        for m in ignored:
+            sys.modules.pop(m, None)
+
+    return {
+        nombre: func
+        for nombre, func in inspect.getmembers(module, inspect.isfunction)
+        if getattr(func, '__module__', '') == name and not nombre.startswith('_')
+    }
+
+
+def output_names(contingencies):
+    """Nombre de salida de cada contingencia: su docstring, apto para archivo y sin repetir."""
+    names = {}
+    for nombre, func in contingencies.items():
+        desc = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "-", (func.__doc__ or "").strip()).rstrip(". ")
+        names[nombre] = desc or nombre
+    used = [n.lower() for n in names.values()]
+    return {
+        nombre: desc if used.count(desc.lower()) == 1 else "{}_{}".format(desc, nombre)
+        for nombre, desc in names.items()
+    }
 
 
 class CustomACCCProgram(BaseProgram):
@@ -37,50 +82,48 @@ class CustomACCCProgram(BaseProgram):
         psspy.psseinit()
         _f = psspy.getdefaultreal()
 
-        ruta_contingencias = os.path.abspath(con_file)
-        nombre_modulo = os.path.splitext(os.path.basename(ruta_contingencias))[0]
+        LISTA_CONTINGENCIAS = load_contingencies(os.path.abspath(con_file))
 
-        try:
-            import importlib.util
-            spec = importlib.util.spec_from_file_location(nombre_modulo, ruta_contingencias)
-            contingencies = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(contingencies)
-        except (ImportError, AttributeError):
-            import imp
-            contingencies = imp.load_source(nombre_modulo, ruta_contingencias)
-
-        LISTA_CONTINGENCIAS = {
-            nombre: func 
-            for nombre, func in inspect.getmembers(contingencies, inspect.isfunction)
-            if getattr(func, '__module__', '') == nombre_modulo and not nombre.startswith('_')
-        }
+        nombres = output_names(LISTA_CONTINGENCIAS)
+        guardados = 0
+        fallas = []
 
         for case in cases:
+            name = os.path.splitext(os.path.basename(case))[0]
             for nombre_ctg, funcion_ctg in LISTA_CONTINGENCIAS.items():
                 ierr = psspy.case(case)
-                if ierr != 0: 
-                    continue
-                
+                if ierr != 0:
+                    fallas.append("{}: no se pudo abrir (ierr={})".format(case, ierr))
+                    break
+
                 funcion_ctg()
                 ierr = psspy.runlastsolution()
                 if ierr >= 1:
                     self._disconnect_island()
-                    ierr = psspy.runlastsolution()                
-                if ierr != 0: 
+                    ierr = psspy.runlastsolution()
+                # ierr puede ser 0 aunque el flujo no haya convergido
+                solved = psspy.solved()
+                if ierr != 0 or solved != 0:
+                    fallas.append("{} - {}: no converge (ierr={}, solved={})".format(
+                        name, nombre_ctg, ierr, solved))
+                    print("NO CONVERGE: {} - {}".format(name, nombre_ctg))
                     continue
 
-                assert psspy.solved() == 0
-                name = os.path.splitext(os.path.basename(case))[0]
-                desc = funcion_ctg.__doc__ if funcion_ctg.__doc__ else nombre_ctg
-                ofile = os.path.join(output_dir, name, "{}_{}.sav".format(name, desc))
+                ofile = os.path.join(output_dir, name, "{}_{}.sav".format(name, nombres[nombre_ctg]))
                 
                 folder_path = os.path.dirname(ofile)
                 if not os.path.exists(folder_path):
                     os.makedirs(folder_path)
                 
-                psspy.save(ofile)
-        
-        print("ACCC Custom finalizado. Casos guardados en subcarpetas de: {}".format(output_dir))
+                ierr = psspy.save(ofile)
+                if ierr != 0:
+                    fallas.append("{} - {}: no se pudo guardar (ierr={})".format(name, nombre_ctg, ierr))
+                    continue
+                guardados += 1
+
+        print("ACCC Custom finalizado. {} casos guardados en subcarpetas de: {}".format(guardados, output_dir))
+        if fallas:
+            print("Sin resultado ({}):\n  {}".format(len(fallas), "\n  ".join(fallas)))
 
     def _disconnect_island(self):
         psspy = self.psspy

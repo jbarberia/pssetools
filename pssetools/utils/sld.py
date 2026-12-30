@@ -34,6 +34,8 @@ def get_selected_map_strings():
         if comp.IsSelected():
             tokens = re.findall(r"\S+", comp.GetMapString())
             if tokens:
+                if tokens[0] == "LI":      # PSS/E nombra las lineas LI o LII segun el diagrama
+                    tokens[0] = "LII"
                 yield tokens
 
 def get_bus_info(psspy, bus):

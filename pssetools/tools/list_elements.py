@@ -149,7 +149,6 @@ class CustomACCCFileGenerator(BaseWizardDialog):
 
         if content:
             header = (
-                "import psse34\n"
                 "import psspy\n\n"
                 "_i = psspy.getdefaultint()\n"
                 "_f = psspy.getdefaultreal()\n"
@@ -161,6 +160,9 @@ class CustomACCCFileGenerator(BaseWizardDialog):
             current_txt = text_widget.get("1.0", tk.END).strip()
             new_content = "\n".join(content)
             header_text = header.strip()
+            # Archivos generados por versiones anteriores
+            if current_txt.startswith("import psse34\n" + header_text):
+                current_txt = current_txt[len("import psse34\n"):]
             if current_txt.startswith(header_text):
                 current_txt = current_txt[len(header_text):].lstrip()
             sections = [header_text]

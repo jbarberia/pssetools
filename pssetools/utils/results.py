@@ -44,24 +44,19 @@ def get_results_from_case(mon_file):
     if not os.path.exists(mon_file):
         return pd.DataFrame()
 
+    # Se lee sin encabezado porque los asistentes no lo escriben. Si el archivo lo trae, esa fila se
+    # descarta abajo por no tener un tipo de elemento conocido.
+    expected_cols = ["ELEMENTO", "ID1", "ID2", "ID3", "ID4", "DESCRIPCION"]
     df_mon = pd.read_csv(
         mon_file,
         sep=b"\t" if bytes is str else "\t",
         encoding="latin-1",
-        header=0,
-        skiprows=0,
+        header=None,
+        names=expected_cols,
+        index_col=False,        # con columnas de mas, pandas correria los datos un lugar
         skipinitialspace=True,
         dtype=str,
     )
-    expected_cols = ["ELEMENTO", "ID1", "ID2", "ID3", "ID4", "DESCRIPCION"]
-    if len(df_mon.columns) >= len(expected_cols):
-        df_mon = df_mon.iloc[:, :len(expected_cols)]
-        df_mon.columns = expected_cols
-    else:
-        # Completar columnas faltantes si el TSV tuviese menos de 6
-        for col in expected_cols[len(df_mon.columns):]:
-            df_mon[col] = ""
-
     # Reemplazar NaN por cadenas vacías para evitar floats
     df_mon = df_mon.fillna("")
 
