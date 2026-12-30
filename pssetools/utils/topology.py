@@ -56,13 +56,16 @@ def parse_boundaries(filepath):
 def set_element_status(psspy, tipo, ident, status=0):
     """
     Abre (status=0) o cierra un elemento de red en PSS/E.
-    Soporta Transformadores 3W (T3), Lineas (LII) y Switches de sistema (SYS).
+    Soporta Transformadores 3W (T3), Lineas y transformadores 2W (LII) y Switches de sistema (SYS).
     """
     tipo = tipo.upper()
     if tipo == "T3":
         psspy.three_wnd_imped_chng_4(*ident, intgar8=status)
     elif tipo == "LII":
-        psspy.branch_chng_3(*ident, intgar1=status)
+        ierr = psspy.branch_chng_3(*ident, intgar1=status)
+        if ierr == 3:
+            # branch_chng_3 no modifica transformadores de dos arrollamientos
+            psspy.two_winding_chng_4(*ident, intgar1=status)
     elif tipo == "SYS":
         psspy.system_swd_chng(*ident, intgar1=status)
 
