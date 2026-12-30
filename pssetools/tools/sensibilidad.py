@@ -14,6 +14,7 @@ except ImportError:
 	import tkMessageBox
 	import ttk
 
+from pssetools import session
 from pssetools.utils.parse_sub import parse_sub
 from pssetools.utils.sensitivity_report import save_sensitivity_table
 
@@ -391,6 +392,16 @@ class SensitivityAnalysisApp(object):
 	def _get_dfax_input_files(self, dfx_path):
 		if not dfx_path:
 			return {}
+		if session.current:
+			try:
+				return session.current.call_now("dfx_files", path=dfx_path)
+			except session.SessionError:
+				return {}
+		return self.read_dfx_input_files(dfx_path)
+
+	@staticmethod
+	def read_dfx_input_files(dfx_path):
+		"""Lee del DFX los .sub, .mon y .con de origen. Requiere el entorno de PSS/E."""
 		try:
 			import arrbox.dfax_pp
 			dfx_object = arrbox.dfax_pp.DFAX_PP(dfx_path)
@@ -621,6 +632,8 @@ class SensitivityAnalysisApp(object):
 		nload = getattr(result, "nloadbuses", "?")
 		return "Sensitivity analysis completed.\nGenerator buses: {}\nLoad buses: {}".format(ngen, nload)
 	def _get_sub_file_from_dfx(self, dfx_path):
+		if session.current:
+			return self._get_dfax_input_files(dfx_path).get("sub") or os.path.splitext(dfx_path)[0] + ".sub"
 		try:
 			import arrbox.dfax_pp
 			dfx_object = arrbox.dfax_pp.DFAX_PP(dfx_path)

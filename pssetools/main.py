@@ -49,7 +49,7 @@ class PSSEAutomationApp(object):
         base_dir = os.path.dirname(os.path.abspath(__file__))
         test_dir = os.path.abspath(os.path.join(base_dir, "..", "test"))
         
-        self.programs_data, self.program_instances, errors = discover_programs(test_dir)
+        self.programs_data, self.program_instances, errors = self._discover_programs(test_dir)
         self._initialize_program_state()
         self._populate_program_list()
 
@@ -58,6 +58,24 @@ class PSSEAutomationApp(object):
 
         # Iniciar el monitoreo continuo del CWD en el main loop
         self._monitor_cwd()
+
+
+    # Puntos que remote_gui.RemoteApp redefine para ejecutar en PSS/E desde otro proceso.
+    def _discover_programs(self, test_dir):
+        return discover_programs(test_dir)
+
+
+    def _enter_workspace(self):
+        self.state.workspace.ensure_workspace_exists()
+
+
+    def _execute(self, program_name, parsed_params):
+        self._enter_workspace()
+        prog_instance = self.program_instances.get(program_name)
+        if prog_instance and hasattr(prog_instance, "run"):
+            print("\nStarting Execution: " + program_name)
+            prog_instance.run(parsed_params)
+            print("Finished Execution: " + program_name + "\n")
 
 
     def _monitor_cwd(self):
@@ -271,7 +289,7 @@ class PSSEAutomationApp(object):
             return
 
         self._initialize_program_state()
-        self.state.workspace.ensure_workspace_exists()
+        self._enter_workspace()
         self.refresh_current_program()
 
 
@@ -643,15 +661,8 @@ class PSSEAutomationApp(object):
 
             parsed_params["output_dir"] = self.state.workspace.output_dir
             parsed_params["temp_dir"] = self.state.workspace.temp_dir
-            self.state.workspace.ensure_workspace_exists()
+            self._execute(program_name, parsed_params)
 
-            prog_instance = self.program_instances.get(program_name)
-            if prog_instance and hasattr(prog_instance, "run"):                
-                print("\nStarting Execution: " + program_name)
-                prog_instance.run(parsed_params)                
-                print("Finished Execution: " + program_name + "\n")
-
-                
         except Exception as e:
             print("Execution Error: {}".format(e))
 
