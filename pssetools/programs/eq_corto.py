@@ -3,6 +3,9 @@
 Equivalente de cortocircuito
 ----------------------------
 
+ATENCION: el resultado NO esta validado. Las impedancias de falla del
+equivalente pueden diferir mucho del caso original. No usar para estudios.
+
 Realiza un equivalente de cortocircuito 
 
 
@@ -24,6 +27,11 @@ from pssetools.utils.topology import (
     get_boundary_buses,
     set_element_status,
     verify_island_isolation,
+)
+
+AVISO = (
+    "ATENCION: el equivalente de cortocircuito NO esta validado. Las impedancias "
+    "de falla pueden diferir mucho del caso original. No usar para estudios."
 )
 
 class Equivalente(BaseProgram):
@@ -56,6 +64,7 @@ class Equivalente(BaseProgram):
 
             
     def main(self, infile, ofile, limit_file, output_dir=".", temp_dir=".", **kwargs):        
+        print(AVISO)
         psspy = self.psspy
         psspy.psseinit()
         import pssarrays  # type: ignore
@@ -194,6 +203,7 @@ class Equivalente(BaseProgram):
         psspy.fnsl()
         psspy.save(ofile)
         print("Equivalente de cortocircuito guardado en: {}".format(ofile))
+        print(AVISO)
         
 
 if __name__ == "__main__":
