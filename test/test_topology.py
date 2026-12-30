@@ -4,6 +4,7 @@ import tempfile
 import pytest
 from pssetools.utils.topology import (
     ErrorDeElemento,
+    leer_tablas_ncs,
     open_boundaries,
     parse_boundaries,
     set_element_status,
@@ -102,3 +103,18 @@ T3 100 200 300 1
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
+
+
+def test_leer_tablas_ncs():
+    texto = """0  / END OF INDUCTION MACHINE DATA, BEGIN NON-CONVENTIONAL SOURCE TABLE DATA
+@!'TABLE NAME ', TYP ,      T1,         C1P,          C1Q,
+ 'UNA         ','TIM',  0.00000    ,  0.00000    ,  2.00000    ,  0.00000    ,  0.00000    ,  0.00000
+ 'DOS         ','VLT', 0.100000    ,  0.00000    ,  1.10000    , 0.300000    , 0.460000    ,  1.00000    ,
+                        0.00000    ,  0.00000    ,  0.00000
+0  / END OF NON-CONVENTIONAL SOURCE TABLE DATA, BEGIN NON-CONVENTIONAL SOURCE MACHINE DATA
+"""
+    assert leer_tablas_ncs(texto) == {
+        "UNA": [(0.0, 0.0, 2.0)],
+        "DOS": [(0.1, 0.0, 1.1), (0.3, 0.46, 1.0)],
+    }
+    assert leer_tablas_ncs("sin tablas") == {}

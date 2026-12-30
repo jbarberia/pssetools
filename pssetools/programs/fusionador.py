@@ -28,6 +28,9 @@ from pssetools.utils.topology import (
     parse_boundaries,
     get_island_buses,
     get_boundary_buses,
+    leer_ncs,
+    quitar_ncs,
+    reponer_ncs,
     verify_island_isolation,
 )
 
@@ -106,9 +109,13 @@ class FusionadorDeCaso(BaseProgram):
         barras_a_eliminar = [bus for bus in isla_1 if bus not in barras_frontera]
 
         script = os.path.join(temp_dir, "elimina_isla.py")
+        ierr, (barras,) = psspy.abusint(-1, 2, "NUMBER")
+        ncs = leer_ncs(psspy, set(barras) - set(barras_a_eliminar))
         psspy.startrecording(1, script)
+        quitar_ncs(psspy)
         psspy.bsys(1, 0, [0.0, 525.0], 0, [], len(barras_a_eliminar), barras_a_eliminar, 0, [], 0, [])
         psspy.extr(1, 0, [0, 0])
+        reponer_ncs(psspy, ncs)
         ierr = psspy.stoprecording()
 
         # corta el case_2 y le pega la parte del subsistema del case_1

@@ -1,7 +1,11 @@
 # coding: latin-1
 import pytest
 
-from pssetools.programs.eq_corto import ampliar_isla, comparar_impedancias
+from pssetools.programs.eq_corto import (
+    ampliar_isla,
+    comparar_impedancias,
+    compensar_reactancia,
+)
 
 
 def test_ampliar_isla_conserva_la_linea_de_frontera_acoplada():
@@ -30,6 +34,20 @@ def test_comparar_impedancias():
 
 def test_comparar_impedancias_secuencia_abierta_en_un_solo_caso():
     assert comparar_impedancias({1: (0.1j, 0.1j, 0.2j)}, {1: (0.1j, 0.1j, 0)}) == [1]
+
+
+def test_compensar_reactancia_negativa():
+    # valores de T. Lauquen 2 en el equivalente de La Pampa
+    z1, z2 = -0.0792 - 0.2706j, -0.0791 - 0.2712j
+    n1, n2, y = compensar_reactancia(z1, z2)
+    assert n1.imag > 0 and n2.imag > 0
+    assert abs(1 / (1 / n1 + y) - z1) < 1e-9
+    assert abs(1 / (1 / n2 + y) - z2) < 1e-9
+
+
+def test_compensar_reactancia_no_toca_las_normales():
+    assert compensar_reactancia(0.01 + 0.1j, 0.02 + 0.1j) == (0.01 + 0.1j, 0.02 + 0.1j, 0)
+    assert compensar_reactancia(0, 0) == (0, 0, 0)
 
 
 # ---------------------------------------------------------------- con PSS/E

@@ -24,9 +24,14 @@ el caso original y avisa si alguna difiere en mas de 1 %.
 from pssetools.programs import BaseProgram
 from pssetools.utils.topology import (
     ErrorDeElemento,
+    barras_vinculadas,
     parse_boundaries,
+    quitar_ncs,
+    ramas_de,
+    reponer_ncs,
     get_island_buses,
     get_boundary_buses,
+    leer_ncs,
     set_element_status,
     verify_island_isolation,
 )
@@ -49,7 +54,11 @@ def _subsistema(psspy, sid, barras):
 
 
 def _eliminar_barras(psspy, barras):
-    # De a una: en PSS/E 36.6 eliminar muchas juntas puede corromper el caso
+    # Las dos precauciones evitan que PSS/E 36.6 corrompa la memoria o el .sav:
+    # quitar antes los datos NCS y eliminar las barras de a una
+    eliminadas = set(barras)
+    ncs = leer_ncs(psspy, [b for b in _todas_las_barras(psspy) if b not in eliminadas])
+    quitar_ncs(psspy)
     psspy.progress_output(6)
     try:
         for ibus in barras:
@@ -57,6 +66,7 @@ def _eliminar_barras(psspy, barras):
             _verificar(psspy.extr(1, 0, [0, 0]), "eliminar la barra {}".format(ibus))
     finally:
         psspy.progress_output(1)
+    reponer_ncs(psspy, ncs)
 
 
 def _todas_las_barras(psspy):
@@ -70,26 +80,6 @@ def _id_libre(usados):
         if ckt not in usados:
             return ckt
     raise RuntimeError("No hay identificadores libres para el equivalente")
-
-
-def _ramas_de(psspy, ibus):
-    """Ramas y transformadores de una barra: conjunto de (barras ordenadas, circuito)."""
-    ramas = set()
-    ierr = psspy.inibrn(ibus, single=2)
-    while ierr == 0:
-        ierr, jbus, kbus, ckt = psspy.nxtbrn3(ibus)
-        if ierr == 0:
-            barras = tuple(sorted(b for b in (ibus, jbus, kbus) if b != 0))
-            ramas.add((barras, ckt.strip()))
-    return ramas
-
-
-def _en_servicio(psspy, barras, ckt):
-    if len(barras) == 3:
-        ierr, estado = psspy.tr3int(barras[0], barras[1], barras[2], ckt, "STATUS")
-    else:
-        ierr, estado = psspy.brnint(barras[0], barras[1], ckt, "STATUS")
-    return ierr != 0 or estado != 0
 
 
 def _acoplamientos(psspy):
@@ -121,12 +111,6 @@ def ampliar_isla(isla, acoplamientos):
     return isla
 
 
-def _maquinas(psspy):
-    ierr, (barras,) = psspy.amachint(-1, 4, "NUMBER")
-    ierr, (ids,) = psspy.amachchar(-1, 4, "ID")
-    return list(zip(barras or [], ids or []))
-
-
 def _linealizar(psspy):
     """
     Saca del caso en memoria los modelos no lineales: la proteccion MOV de los
@@ -139,13 +123,20 @@ def _linealizar(psspy):
     for i, j, ckt, m in zip(desde or [], hasta or [], ids or [], mov or []):
         if m != 0:
             psspy.seq_branch_data_3(i, j, ckt, intgar1=0, realar8=0.0)
+    return quitar_ncs(psspy)
 
-    if not hasattr(psspy, "seq_machine_ncs_data_purg"):
-        return []  # PSS/E 34 no tiene NCS
-    return sorted(set(
-        ibus for ibus, ident in _maquinas(psspy)
-        if psspy.seq_machine_ncs_data_purg(ibus, ident) == 0
-    ))
+
+def compensar_reactancia(z1, z2):
+    """
+    PSS/E no admite maquinas con reactancia negativa: la cambia por 1 pu. Devuelve
+    (z1, z2, y): impedancias admitidas y el shunt en pu que hay que agregar para que
+    el conjunto equivalga a las originales.
+    """
+    if z1 == 0 or z1.imag > 0:
+        return z1, z2, 0j
+    nueva = 1j
+    y = 1 / z1 - 1 / nueva
+    return nueva, (1 / (1 / z2 - y) if z2 != 0 else nueva), y
 
 
 def impedancias_de_falla(psspy, barras):
@@ -269,7 +260,7 @@ class Equivalente(BaseProgram):
             )
         barras_dentro = sorted(
             ibus for ibus in isla
-            if any(not isla.issuperset(barras) for barras, _ in _ramas_de(psspy, ibus))
+            if any(not isla.issuperset(barras) for barras, _ in ramas_de(psspy, ibus))
         )
         if not barras_dentro:
             raise ValueError(
@@ -311,7 +302,7 @@ class Equivalente(BaseProgram):
 
         a_abrir = set()
         for ibus in barras_dentro:
-            a_abrir.update(r for r in _ramas_de(psspy, ibus) if isla.issuperset(r[0]))
+            a_abrir.update(r for r in ramas_de(psspy, ibus) if isla.issuperset(r[0]))
         for barras, ckt in a_abrir:
             ident = list(barras) + [ckt]
             try:
@@ -337,15 +328,7 @@ class Equivalente(BaseProgram):
 
         # Lo que quedo sin vinculo de alterna con la frontera no aporta a la falla, y
         # puede cerrar PSS/E 36 al reducir
-        vinculadas = set(barras_dentro)
-        pendientes = list(barras_dentro)
-        while pendientes:
-            for barras, ckt in _ramas_de(psspy, pendientes.pop()):
-                nuevas = set(barras) - vinculadas
-                if not nuevas or not _en_servicio(psspy, barras, ckt):
-                    continue
-                vinculadas |= nuevas
-                pendientes.extend(nuevas)
+        vinculadas = barras_vinculadas(psspy, barras_dentro)
         _eliminar_barras(psspy, [b for b in _todas_las_barras(psspy) if b not in vinculadas])
 
     def _reducir_red_externa(self, infile, isla, barras_dentro):
@@ -355,6 +338,12 @@ class Equivalente(BaseProgram):
         """
         psspy = self.psspy
         _verificar(psspy.case(infile), "abrir {}".format(infile))
+        ncs = [b for b in _linealizar(psspy) if b not in isla]
+        if ncs:
+            print(
+                "ATENCION: las maquinas externas con modelo NCS se reducen como convencionales, "
+                "con su impedancia de secuencia. Barras: {}".format(", ".join(str(b) for b in ncs))
+            )
         self._aislar_red_externa(isla, barras_dentro)
 
         # SCEQ no admite cargas: se pasan a shunt con su admitancia actual, que
@@ -375,12 +364,6 @@ class Equivalente(BaseProgram):
             ierr = psspy.seq_fixed_shunt_data(ibus, "ZQ", [y0.real, y0.imag])
             _verificar(max(ierr, 0), carga)
 
-        ncs = _linealizar(psspy)
-        if ncs:
-            print(
-                "ATENCION: las maquinas externas con modelo NCS se reducen como convencionales, "
-                "con su impedancia de secuencia. Barras: {}".format(", ".join(str(b) for b in ncs))
-            )
         # Condiciones clasicas, sin tocar taps, capacidades ni shunts
         _verificar(psspy.flat_2([1, 0, 0, 0, 0, 0, 0, 3], [0.0, 0.0]), "preparar la reduccion")
         _verificar(psspy.cong(1), "convertir los generadores externos")
@@ -441,6 +424,19 @@ class Equivalente(BaseProgram):
             _verificar(max(ierr, 0), rama)
             ierr = psspy.seq_branch_data_3(i, j, ckt, realar1=z0.real, realar2=z0.imag)
             _verificar(max(ierr, 0), rama)
+
+        for ibus, (z1, z2, z0) in list(eq["maquinas"].items()):
+            z1, z2, y = compensar_reactancia(z1, z2)
+            if y != 0:
+                y *= psspy.sysmva()
+                eq["maquinas"][ibus] = (z1, z2, z0)
+                y1, y0 = eq["shunts"].get(ibus, (0j, 0j))
+                eq["shunts"][ibus] = (y1 + y, y0)
+                print(
+                    "En la barra {} la reduccion da reactancia negativa: se compensa con {:.1f} MW "
+                    "y {:.1f} Mvar en el shunt equivalente, que no representa un equipo real.".format(
+                        ibus, y.real, y.imag)
+                )
 
         for ibus, (y1, y0) in eq["shunts"].items():
             ident = _id_libre(self._ids_en_barra(ibus, psspy.afxshuntint, psspy.afxshuntchar))

@@ -1,8 +1,11 @@
 # coding: latin-1
 from __future__ import absolute_import, division, print_function, unicode_literals
 
+import io
 import os
 import re
+import shutil
+import tempfile
 
 def parse_boundaries(filepath):
     """
@@ -146,6 +149,130 @@ def enable_all_buses(psspy):
                 psspy.bus_chng_4(bus, 0, intgar1=2)
     psspy.progress_output(1)
 
+def ramas_de(psspy, ibus):
+    """Ramas y transformadores de una barra: conjunto de (barras ordenadas, circuito)."""
+    ramas = set()
+    ierr = psspy.inibrn(ibus, single=2)
+    while ierr == 0:
+        ierr, jbus, kbus, ckt = psspy.nxtbrn3(ibus)
+        if ierr == 0:
+            barras = tuple(sorted(b for b in (ibus, jbus, kbus) if b != 0))
+            ramas.add((barras, ckt.strip()))
+    return ramas
+
+
+def en_servicio(psspy, barras, ckt):
+    if len(barras) == 3:
+        ierr, estado = psspy.tr3int(barras[0], barras[1], barras[2], ckt, "STATUS")
+    else:
+        ierr, estado = psspy.brnint(barras[0], barras[1], ckt, "STATUS")
+    return ierr != 0 or estado != 0
+
+
+def barras_vinculadas(psspy, barras):
+    """Conjunto de barras unidas por ramas en servicio a alguna de las indicadas."""
+    vinculadas = set(barras)
+    pendientes = list(vinculadas)
+    while pendientes:
+        for extremos, ckt in ramas_de(psspy, pendientes.pop()):
+            nuevas = set(extremos) - vinculadas
+            if nuevas and en_servicio(psspy, extremos, ckt):
+                vinculadas |= nuevas
+                pendientes.extend(nuevas)
+    return vinculadas
+
+
+def leer_tablas_ncs(texto):
+    """
+    Lee las tablas de fuentes no convencionales (NCS) de un archivo .seq de PSS/E.
+    Devuelve {nombre: [(x, ip, iq), ...]}.
+    """
+    seccion = re.search(
+        "BEGIN NON-CONVENTIONAL SOURCE TABLE DATA(.*?)END OF NON-CONVENTIONAL SOURCE TABLE DATA",
+        texto, re.DOTALL
+    )
+    if not seccion:
+        return {}
+    datos = "\n".join(l for l in seccion.group(1).splitlines() if not l.startswith("@!"))
+    tablas = {}
+    for nombre, valores in re.findall("'([^']*)' *,'[^']*' *,([^']*)", datos):
+        # el ultimo renglon es el encabezado "0 / END OF ..."
+        numeros = [float(x) for x in re.split(r"[\s,]+", re.sub("\n0 */.*|\n0 *$", "", valores)) if x]
+        puntos = [tuple(numeros[k:k + 3]) for k in range(0, len(numeros) - 2, 3)]
+        # 0,0,0 marca el final, y las x son crecientes
+        while len(puntos) > 1 and puntos[-1] == (0.0, 0.0, 0.0):
+            puntos.pop()
+        tablas[nombre.strip()] = puntos
+    return tablas
+
+
+def leer_ncs(psspy, barras):
+    """Datos NCS de las maquinas de las barras indicadas, para reponer_ncs."""
+    if not hasattr(psspy, "seq_machine_ncs_data"):
+        return []   # PSS/E 34 no los tiene
+    ierr, enteros = psspy.amachint(-1, 4, ["NUMBER", "NCSTYP"])
+    if ierr != 0:
+        return []   # sin maquinas o sin datos de secuencia
+    ierr, textos = psspy.amachchar(-1, 4, ["ID", "POSTBL", "NEGTBL"])
+    ierr, reales = psspy.amachreal(-1, 4, ["IFMAX", "DBVMIN", "DBVMAX"])
+    barras = set(barras)
+    maquinas = [
+        m for m in zip(*(enteros + textos + reales)) if m[1] != 0 and m[0] in barras
+    ]
+    if not maquinas:
+        return []
+
+    # PSS/E no tiene una API para leer los puntos de las tablas
+    carpeta = tempfile.mkdtemp()
+    try:
+        archivo = os.path.join(carpeta, "ncs.seq")
+        ierr = psspy.rwsq_2(0, 1, [1, 1, 1, 0, 1], 0, archivo)
+        if ierr != 0:
+            raise RuntimeError("No se pudieron leer las tablas NCS (ierr={})".format(ierr))
+        with io.open(archivo, encoding="latin-1") as f:
+            tablas = leer_tablas_ncs(f.read())
+    finally:
+        shutil.rmtree(carpeta, ignore_errors=True)
+    return [
+        (ibus, ident, tipo, [ifmax, vmin, vmax],
+         [(nombre, tablas.get(nombre.strip(), [])) for nombre in (tabla_1, tabla_2)])
+        for ibus, tipo, ident, tabla_1, tabla_2, ifmax, vmin, vmax in maquinas
+    ]
+
+
+def quitar_ncs(psspy):
+    """
+    Quita los datos NCS de todas las maquinas y devuelve las barras que los tenian.
+    Hay que hacerlo antes de eliminar barras: si queda alguno en el caso, PSS/E 36.6
+    puede corromper la memoria y cerrarse.
+    """
+    if not hasattr(psspy, "seq_machine_ncs_data_purg"):
+        return []
+    ierr, (barras,) = psspy.amachint(-1, 4, "NUMBER")
+    ierr, (ids,) = psspy.amachchar(-1, 4, "ID")
+    return sorted(set(
+        ibus for ibus, ident in zip(barras or [], ids or [])
+        if psspy.seq_machine_ncs_data_purg(ibus, ident) == 0
+    ))
+
+
+def reponer_ncs(psspy, ncs):
+    """Repone las tablas y los datos de maquina que devolvio leer_ncs."""
+    for ibus, ident, tipo, limites, tablas in ncs:
+        for nombre, puntos in tablas:
+            if puntos and psspy.seq_ncs_table_type(nombre)[0] != 0:
+                psspy.seq_ncs_table_data(
+                    nombre, len(puntos), tipo,
+                    [p[0] for p in puntos], [complex(p[1], p[2]) for p in puntos]
+                )
+        psspy.seq_machine_ncs_data(ibus, ident, tipo, limites, [nombre for nombre, _ in tablas])
+        ierr, repuesto = psspy.macint(ibus, ident, "NCSTYP")
+        if repuesto != tipo:
+            raise RuntimeError(
+                "No se pudo reponer el modelo NCS de la maquina {} en {}".format(ident, ibus)
+            )
+
+
 def get_island_buses(psspy, bus, fronteras):
     """
     Determina la lista de barras que pertenecen a la isla electrica que contiene a 'bus',
@@ -154,11 +281,10 @@ def get_island_buses(psspy, bus, fronteras):
     enable_all_buses(psspy)
     open_boundaries(psspy, fronteras)
 
-    treeobj = psspy.treedat(100)
-    for isla in treeobj.get("island_busnum", []):
-        if bus in isla:
-            return isla
-    return []
+    # No se usa treedat: PSS/E 36.6 se cierra con algunos casos
+    if psspy.busexs(bus) != 0:
+        return []
+    return sorted(barras_vinculadas(psspy, [bus]))
 
 def get_boundary_buses(psspy, fronteras):
     """
