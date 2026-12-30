@@ -12,6 +12,9 @@ Por ejemplo para seccionar el NOA usar como límite:
 LII 5016 8011 1
 LII 6006 8004 1
 
+Los tipos son LII (linea), TR (transformador de dos arrollamientos), T3
+(transformador de tres arrollamientos: T3 i j k ckt) y SYS (switch de sistema).
+
 case_1 contiene la isla con la barra 8000
 case_2 contiene la isla con la barra 2620
 
@@ -25,6 +28,9 @@ from pssetools.utils.topology import (
     parse_boundaries,
     get_island_buses,
     get_boundary_buses,
+    leer_ncs,
+    quitar_ncs,
+    reponer_ncs,
     verify_island_isolation,
 )
 
@@ -103,9 +109,13 @@ class FusionadorDeCaso(BaseProgram):
         barras_a_eliminar = [bus for bus in isla_1 if bus not in barras_frontera]
 
         script = os.path.join(temp_dir, "elimina_isla.py")
+        ierr, (barras,) = psspy.abusint(-1, 2, "NUMBER")
+        ncs = leer_ncs(psspy, set(barras) - set(barras_a_eliminar))
         psspy.startrecording(1, script)
+        quitar_ncs(psspy)
         psspy.bsys(1, 0, [0.0, 525.0], 0, [], len(barras_a_eliminar), barras_a_eliminar, 0, [], 0, [])
         psspy.extr(1, 0, [0, 0])
+        reponer_ncs(psspy, ncs)
         ierr = psspy.stoprecording()
 
         # corta el case_2 y le pega la parte del subsistema del case_1
@@ -138,6 +148,8 @@ if __name__ == "__main__":
             "  8000 2620\n"
             "  LII 5016 8011 1\n"
             "  LII 6006 8004 1\n\n"
+            "Tipos: LII linea, TR transformador, T3 transformador de tres\n"
+            "arrollamientos (T3 i j k ckt), SYS switch de sistema.\n\n"
             "case_1 contiene la isla con la barra 8000\n"
             "case_2 contiene la isla con la barra 2620"
         ),
